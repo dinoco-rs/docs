@@ -141,7 +141,7 @@ Cada adapter fica atrás de uma feature do Cargo do `dinoco`, e todas vêm habil
 
 ```toml
 [dependencies]
-dinoco = { version = "3.0.0", default-features = false, features = ["postgres"] }
+dinoco = { version = "3.0.1", default-features = false, features = ["postgres"] }
 ```
 
 | Feature | Habilita |

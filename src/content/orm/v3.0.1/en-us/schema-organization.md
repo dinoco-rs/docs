@@ -109,7 +109,7 @@ workspace {
 
 With one database, enums and the list of models land in `dinoco/models/mod.rs`, and each model gets its own file in `dinoco/models/`. With several, each database's models go to `dinoco/models/<database>/` and the shared ones to `dinoco/models/shared/`, all re-exported from `dinoco::models`, so code imports them the same way.
 
-`dinoco/mod.rs` declares the models, the `connect()` functions, and a `Database` enum with the workspace's databases. It also declares each database's transform file and `dinoco/seed.rs`, so editors and `cargo check` analyze them. Generated files are replaced on every generation, so never edit them by hand.
+`dinoco/mod.rs` declares the models, the `connect()` functions, a `Database` enum with the workspace's databases, and `Table`, with an entry per model for [`hooks()`](/en-us/docs/orm/orm/hooks#hook-several-models-at-once). It also declares each database's transform file and `dinoco/seed.rs`, so editors and `cargo check` analyze them. Generated files are replaced on every generation, so never edit them by hand.
 
 To add derives, attributes, imports, or methods to the generated code, use the database's [code transform](/en-us/docs/orm/guide/transforms): `transform = { file_name = "transform.rs" }` in its `database` block.
 

@@ -155,6 +155,6 @@ dinoco/
     post.rs
 ```
 
-`dinoco/mod.rs` reexporta todo model mais a função `connect()` e o enum `Database`. Enums ficam compactos dentro de `models/mod.rs` via o derive `DinocoEnum`. Um arquivo por model mantém a revisão de código focada no que de fato mudou. Com vários bancos, os models de cada banco vão para `models/<banco>/` e os compartilhados para `models/shared/`, reexportados do mesmo lugar.
+`dinoco/mod.rs` reexporta todo model mais a função `connect()`, o enum `Database` e o `Table`, que nomeia cada model para o [`hooks()`](/pt-br/docs/orm/orm/hooks#hooks-em-varios-models). Enums ficam compactos dentro de `models/mod.rs` via o derive `DinocoEnum`. Um arquivo por model mantém a revisão de código focada no que de fato mudou. Com vários bancos, os models de cada banco vão para `models/<banco>/` e os compartilhados para `models/shared/`, reexportados do mesmo lugar.
 
 O módulo raiz gerado começa com `#![allow(unused)]`, que suprime warnings de código não usado do módulo gerado e dos arquivos que ele importa — isso não tem efeito nenhum sobre o código da sua própria aplicação. Se você precisa de derives, atributos ou métodos extras nos tipos gerados, isso é papel de um [code transform](/pt-br/docs/orm/guide/transforms), não de editar um arquivo gerado à mão (que seria simplesmente sobrescrito).

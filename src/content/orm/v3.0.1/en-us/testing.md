@@ -504,6 +504,7 @@ assert_eq!(count::<Project>().execute(&*client).await?.total, 0);
 - They run synchronously right after the statement, on the task that executed it. Keep them short and don't `.await` inside them (they aren't async).
 - A panic inside a callback fails the test when the route runs on the test's own task (`oneshot`, direct calls). If the code under test spawns its own tasks, a panic there can be lost, so record values in the callback and assert after the request.
 - Callbacks never change the outcome of the operation. They can't make a query fail or return different rows.
+- They are made for tests. To react to writes in the application itself, with the whole rows and async handlers, use [hooks](/en-us/docs/orm/orm/hooks).
 
 ## Limits
 

@@ -1,4 +1,4 @@
-import ormV3_0_0 from '../jsons/orm/v3.0.0';
+import ormV3_0_1 from '../jsons/orm/v3.0.1';
 import rekkaV0_0_6 from '../jsons/rekka/v0.0.6';
 
 import type { DocsVersion } from '../jsons/types';
@@ -47,7 +47,7 @@ export const PRODUCTS: Product[] = [
 			'en-us': 'One schema, typed models, and real SQL migrations for PostgreSQL, MySQL, and SQLite.',
 			'pt-br': 'Um schema, models tipados e migrations em SQL de verdade para PostgreSQL, MySQL e SQLite.',
 		},
-		versions: [ormV3_0_0],
+		versions: [ormV3_0_1],
 	},
 	{
 		accent: 'rekka',

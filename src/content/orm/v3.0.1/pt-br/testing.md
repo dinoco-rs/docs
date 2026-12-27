@@ -504,6 +504,7 @@ assert_eq!(count::<Project>().execute(&*client).await?.total, 0);
 - Eles rodam de forma síncrona logo depois do statement, na task que o executou. Mantenha-os curtos e não use `.await` dentro deles (eles não são async).
 - Um panic dentro de um callback falha o teste quando a rota roda na própria task do teste (`oneshot`, chamadas diretas). Se o código testado cria suas próprias tasks, um panic ali pode se perder — então grave os valores no callback e faça as asserções depois da requisição.
 - Callbacks nunca mudam o resultado da operação. Eles não conseguem fazer uma query falhar nem devolver rows diferentes.
+- Eles são feitos para testes. Para reagir às escritas na própria aplicação, com as linhas inteiras e handlers async, use [hooks](/pt-br/docs/orm/orm/hooks).
 
 ## Limites
 

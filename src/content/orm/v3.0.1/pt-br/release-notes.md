@@ -1,6 +1,15 @@
-# Dinoco v3.0.0
+# Dinoco v3.0.1
 
 Esta página acompanha o que mudou release a release. Cada item linka para a página que documenta a funcionalidade em profundidade — trate isto como um changelog, não como a referência principal.
+
+## v3.0.1
+
+- **Hooks.** `dinoco::hook::<Account>().on_event(|event| ...).start(&client).await` roda um handler para cada linha que o client insere, atualiza ou remove, com os mesmos eventos do `watch` (`HookEvent::Created`, `Updated { before, after }`, `Deleted`). Ele é local em vez de lido do log do banco, então funciona no PostgreSQL, no MySQL e no SQLite sem configuração. Os eventos chegam depois do commit, os de uma transaction depois do commit dela, e os handlers rodam em segundo plano, então as escritas não esperam por eles; `HookHandle::flush` espera. Há suporte a `filter`, handlers async e `HookHandle::stop`. Veja [Hooks](/pt-br/docs/orm/orm/hooks).
+- **Hooks em vários models.** `dinoco::hooks().observer(Table::Account, |event| ...).observer(Table::User, |event| ...).start(&client).await` instala um handler por model de uma vez. O `dinoco models generate` escreve `Table` em `dinoco/mod.rs`, com uma entrada por model. Veja [Hooks em vários models](/pt-br/docs/orm/orm/hooks#hooks-em-varios-models).
+- **Watches em segundo plano.** `watch::<Account>().on_event(|event| ...).start(&client).await?` conecta, retorna um `WatchHandle` (`stop`, `join`) e continua observando enquanto o seu código segue. O log é lido à frente de um handler lento, e um handler que entra em panic não encerra mais o watch. `observer` continua rodando um watch no lugar. Veja [Rode em segundo plano](/pt-br/docs/orm/orm/watch#rode-em-segundo-plano).
+- **Watches reconectam sozinhos.** Uma conexão perdida encerrava o `observer` com `WatchError::Database`; agora `observer` e `start` reconectam. No MySQL eles continuam da última mudança, então nada se perde nem se repete. No PostgreSQL as mudanças feitas durante a queda se perdem, e `on_reconnect` avisa. Veja [Entrega e reconexão](/pt-br/docs/orm/orm/watch#entrega-e-reconexao).
+- **Futures menores para escritas numa transaction**: 56 bytes a menos em cada `insert`, `update`, `delete` e `find_and_update` executado com `tx`.
+- Atualizando: atualize a crate e a CLI juntas, depois rode `dinoco models generate` para ter o `Table`. Código escrito para a v3.0.0 continua funcionando; um loop que chama `observer` de novo depois de perder a conexão não é mais necessário.
 
 ## v3.0.0
 

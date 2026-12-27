@@ -1,6 +1,15 @@
-# Dinoco v3.0.0
+# Dinoco v3.0.1
 
 This page tracks what changed release over release. Each entry links to the page that documents the feature in depth — treat this as a changelog, not the primary reference.
+
+## v3.0.1
+
+- **Hooks.** `dinoco::hook::<Account>().on_event(|event| ...).start(&client).await` runs a handler for every row the client inserts, updates, or deletes, with the same events as `watch` (`HookEvent::Created`, `Updated { before, after }`, `Deleted`). It is local instead of read from the database log, so it works on PostgreSQL, MySQL, and SQLite with no setup. Events arrive once committed, those of a transaction after its commit, and handlers run in the background, so writes don't wait for them; `HookHandle::flush` does. `filter`, async handlers, and `HookHandle::stop` are supported. See [Hooks](/en-us/docs/orm/orm/hooks).
+- **Hooks on several models.** `dinoco::hooks().observer(Table::Account, |event| ...).observer(Table::User, |event| ...).start(&client).await` installs one handler per model at once. `dinoco models generate` writes `Table` in `dinoco/mod.rs`, with an entry per model. See [Hook several models at once](/en-us/docs/orm/orm/hooks#hook-several-models-at-once).
+- **Watches in the background.** `watch::<Account>().on_event(|event| ...).start(&client).await?` connects, returns a `WatchHandle` (`stop`, `join`), and keeps watching while your code goes on. The log is read ahead of a slow handler, and a handler that panics no longer ends the watch. `observer` still runs a watch in place. See [Run in the background](/en-us/docs/orm/orm/watch#run-in-the-background).
+- **Watches connect again by themselves.** A lost connection used to end `observer` with `WatchError::Database`; now both `observer` and `start` connect again. On MySQL they go on from the last change, so nothing is missed or repeated. On PostgreSQL the changes made while disconnected are missed, and `on_reconnect` says so. See [Delivery and reconnection](/en-us/docs/orm/orm/watch#delivery-and-reconnection).
+- **Smaller futures for writes in a transaction**: 56 bytes less for each `insert`, `update`, `delete`, and `find_and_update` run with `tx`.
+- Upgrading: update the crate and the CLI together, then run `dinoco models generate` to get `Table`. Code written for v3.0.0 keeps working; a loop that calls `observer` again after a lost connection is no longer needed.
 
 ## v3.0.0
 

@@ -1,6 +1,6 @@
 # Watch changes
 
-`watch` transmite os inserts, updates e deletes de um model conforme eles são commitados. As mudanças vêm do próprio log do banco, o write-ahead log do PostgreSQL (logical replication) ou o binary log do MySQL, nunca de hooks em volta dos métodos do Dinoco. Por isso um watch enxerga todo writer: seus builders, SQL puro, outro serviço, um console do banco.
+`watch` transmite os inserts, updates e deletes de um model conforme eles são commitados. As mudanças vêm do próprio log do banco, o write-ahead log do PostgreSQL (logical replication) ou o binary log do MySQL, nunca de hooks em volta dos métodos do Dinoco. Por isso um watch enxerga todo writer: seus builders, SQL puro, outro serviço, um console do banco. Ele roda em segundo plano e reconecta sozinho quando a conexão cai. Para reagir só ao que o seu próprio client escreve, em qualquer banco e sem configuração, use [hooks](/pt-br/docs/orm/orm/hooks).
 
 ```rust
 use dinoco::{WatchEvent, watch};
@@ -14,7 +14,7 @@ watch::<Account>()
         WatchEvent::Updated { before, after } => println!("{} -> {}", before.email, after.email),
         WatchEvent::Deleted(account) => println!("removido {}", account.id),
     })
-    .observer(&client)
+    .start(&client)
     .await?;
 ```
 
@@ -76,13 +76,13 @@ Criar o usuário de replicação exige um usuário de migration privilegiado: no
 | --- | --- |
 | PostgreSQL | 14 ou mais recente, com `wal_level = logical` (`ALTER SYSTEM SET wal_level = logical`, depois reinicie o servidor). Cada watch em execução ocupa um de `max_wal_senders` e um de `max_replication_slots` (10 de cada por padrão). `replication_url` precisa chegar ao PostgreSQL diretamente, não pelo PgBouncer. |
 | MySQL | `log_bin` ligado, `binlog_format = ROW`, `binlog_row_image = FULL` e `binlog_row_value_options` vazio, o padrão do MySQL 8. |
-| SQLite | Sem suporte: o SQLite não tem log para ler. Os models de um banco SQLite não podem declarar `@@with_watch_changes`, e `observer` retorna `WatchError::Unsupported` num client SQLite, como o [test ambient](/pt-br/docs/orm/orm/testing). |
+| SQLite | Sem suporte: o SQLite não tem log para ler. Os models de um banco SQLite não podem declarar `@@with_watch_changes`, e iniciar um watch retorna `WatchError::Unsupported` num client SQLite, como o [test ambient](/pt-br/docs/orm/orm/testing). |
 
-`migrate generate` e `migrate run` avisam quando falta uma configuração do servidor, e `observer` falha com `WatchError::NotConfigured`, citando a configuração, até ela ser corrigida.
+`migrate generate` e `migrate run` avisam quando falta uma configuração do servidor, e iniciar um watch falha com `WatchError::NotConfigured`, citando a configuração, até ela ser corrigida.
 
 ## Observe um model
 
-`watch::<M>()` monta o watch, `on_event` define o handler e `observer(&client)` conecta e o executa. Só models cujo model do schema declara `@@with_watch_changes` podem ser observados; `watch::<Bank>()` em qualquer outro model não compila.
+`watch::<M>()` monta o watch, `on_event` define o handler e `start(&client)` conecta e o roda em segundo plano. Só models cujo model do schema declara `@@with_watch_changes` podem ser observados; `watch::<Bank>()` em qualquer outro model não compila.
 
 ```rust
 pub enum WatchEvent<M> {
@@ -106,7 +106,7 @@ pub enum WatchEvent<M> {
 watch::<Account>()
     .filter(|account| account.active)
     .on_event(|event| { /* ... */ })
-    .observer(&client)
+    .start(&client)
     .await?;
 ```
 
@@ -121,67 +121,95 @@ watch::<Account>()
 
 ## Handlers
 
-O handler é uma closure que recebe cada evento. Ele pode não retornar nada ou retornar um `Result`, e pode ser async:
+O handler é uma closure que recebe cada evento, e pode ser async:
 
 ```rust
 watch::<Account>()
     .on_event(|event| async move {
-        if let WatchEvent::Created(account) = event {
-            send_welcome_email(&account.email).await?;
+        if let WatchEvent::Updated { before, after } = event
+            && before.email != after.email
+        {
+            CACHE.remove(&before.email).await;
         }
-        Ok::<(), anyhow::Error>(())
     })
-    .observer(&client)
+    .start(&client)
     .await?;
 ```
 
-- Os eventos são tratados um de cada vez: a próxima mudança é lida quando o handler retorna, ou quando o future dele termina.
-- Um `Err` para o watch: `observer` retorna `WatchError::Handler` com o erro.
-- Um handler lento segura todas as mudanças depois dele, então passe trabalho longo para uma fila (um job do [Rekka](/pt-br/docs/rekka/guide/introduction), por exemplo) em vez de fazê-lo no handler.
+- **Nenhuma escrita espera um handler.** Uma mudança já está commitada quando é lida, e o log continua sendo lido enquanto o handler trabalha, até 256 mudanças à frente. O banco guarda o resto, então um handler lento não enche a memória.
+- **Os eventos são tratados um de cada vez**, na ordem dos commits. Para tratá-los em paralelo, chame `tokio::spawn` no handler, ou passe trabalho longo para uma fila de jobs (o [Rekka](/pt-br/docs/rekka/guide/introduction), por exemplo).
+- Um handler não retorna nada ou retorna um `Result`, cujo `Err` para o watch. Um async que usa `?` termina com `Ok::<(), anyhow::Error>(())`.
+- Um handler que entra em panic perde só aquele evento, e o watch continua.
+- Um handler que não é async também roda numa thread do runtime do Tokio, então não deve bloqueá-la: use um handler async, ou `tokio::task::spawn_blocking`.
 
 ## Rode em segundo plano
 
-`observer` roda até a conexão falhar ou o handler retornar um erro. Dispare-o numa task para mantê-lo rodando ao lado do resto da aplicação, e descarte o future dele para parar de observar, por exemplo com `tokio::select!` ou abortando a task:
+`start` retorna assim que conecta: toda mudança commitada a partir daí chega, e o seu código segue. Ele entrega um `WatchHandle`:
 
 ```rust
-let client = std::sync::Arc::new(crate::dinoco::connect().await?);
+let accounts = watch::<Account>()
+    .on_event(|event| { /* ... */ })
+    .start(&client)
+    .await?;
 
-let accounts = tokio::spawn({
-    let client = client.clone();
-    async move {
-        watch::<Account>()
-            .on_event(|event| { /* ... */ })
-            .observer(&client)
-            .await
+// Ao encerrar:
+accounts.stop();
+accounts.join().await?;
+```
+
+- `stop()` fecha a conexão. O handler ainda recebe as mudanças já lidas, e `join()` espera por ele.
+- Sem `stop`, `join()` retorna quando o watch termina por conta própria, com o [erro](#erros) que o encerrou. Nada mais avisa, então aguarde-o numa task para registrar:
+
+```rust
+tokio::spawn(async move {
+    if let Err(error) = accounts.join().await {
+        eprintln!("o watch de accounts parou: {error}");
     }
 });
 ```
+
+- Descartar o handle deixa o watch rodando, até o runtime terminar.
+
+Para rodar um watch no lugar, use `.observer(&client).await` em vez de `start`. Ele faz o mesmo, mas só retorna quando o watch termina, o que serve para uma task ou um `tokio::select!` seu. Descarte o future dele para parar de observar. Nele, um handler que entra em panic gera o panic na sua task.
 
 Cada watch em execução ocupa uma conexão com o banco; no PostgreSQL ele também ocupa um slot de replicação temporário, que o servidor remove junto com a conexão.
 
 ## Entrega e reconexão
 
-Um watch transmite as mudanças commitadas a partir do momento em que `observer` conecta. Mudanças feitas enquanto nenhum watch roda não são entregues depois, então um watch serve para reagir a mudanças, atualizar caches e enviar atualizações para clients, mas não substitui ler a tabela quando um processo inicia. Para continuar observando depois de perder a conexão, chame `observer` de novo:
+Um watch transmite as mudanças commitadas a partir do momento em que conecta. Mudanças feitas enquanto nenhum watch roda não são entregues depois, então um watch serve para reagir a mudanças, atualizar caches e enviar atualizações para clients, mas não substitui ler a tabela quando um processo inicia.
+
+Quando a conexão cai (um restart do servidor, um failover, a rede), o watch reconecta sozinho: na hora, depois com pausas que crescem até 10 segundos, pelo tempo que for preciso. Uma conexão que morre sem ser fechada é percebida depois de cerca de um minuto. Só a primeira conexão não é repetida: quando ela falha, `start` retorna o erro.
+
+O que acontece com as mudanças commitadas durante a queda depende do banco:
+
+| | Mudanças feitas durante a queda |
+| --- | --- |
+| MySQL | Entregues, em ordem, nenhuma repetida: o watch continua da última mudança no binary log. Elas só se perdem quando o servidor já apagou aquela parte do log, ou quando o endereço agora leva a outro servidor. |
+| PostgreSQL | Perdidas. O slot de replicação temporário some com a conexão, já que um permanente faria o servidor guardar o log para um processo que pode nunca voltar. |
+
+`on_reconnect` avisa quando o watch voltou a transmitir, entre os eventos de antes e os de depois:
 
 ```rust
-loop {
-    let result = watch::<Account>()
-        .on_event(|event| { /* ... */ })
-        .observer(&client)
-        .await;
-    if let Err(error) = result {
-        eprintln!("o watch de accounts parou: {error}");
-    }
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-}
+watch::<Account>()
+    .on_event(|event| { /* ... */ })
+    .on_reconnect(|reconnect| async move {
+        eprintln!("o watch de accounts reconectou depois de: {}", reconnect.error);
+        if reconnect.missed_changes {
+            CACHE.clear().await;
+        }
+    })
+    .start(&client)
+    .await?;
 ```
+
+`missed_changes` é `true` sempre que alguma mudança pode ter se perdido, o que no PostgreSQL é sempre. Se o seu código mantém uma cópia da tabela, leia-a de novo ali. Como o handler, `on_reconnect` pode ser async ou não, e retornar um `Result`.
 
 ## Erros
 
 | `WatchError` | Quando |
 | --- | --- |
 | `Unsupported(database)` | O banco do client é SQLite. |
-| `NotConfigured { table, reason }` | O servidor ou a tabela não está configurado: uma configuração do servidor, a publication ou a replica identity da tabela, os privilégios do usuário de replicação, ou um client PgBouncer sem `replication_url`. `reason` diz o que mudar. |
+| `NotConfigured { table, reason }` | O servidor ou a tabela não está configurado, quando o watch começa ou reconecta: uma configuração do servidor, a publication ou a replica identity da tabela, os privilégios do usuário de replicação, ou um client PgBouncer sem `replication_url`. `reason` diz o que mudar. |
 | `Decode { table }` | Uma linha transmitida não pôde ser decodificada no model, geralmente porque a tabela mudou e os models não foram regenerados. |
-| `Database(error)` | A conexão falhou ou caiu. |
+| `Database(error)` | A primeira conexão falhou, ou o banco enviou algo que o Dinoco não conseguiu ler. Uma conexão perdida depois é reaberta. |
 | `Handler(error)` | O handler retornou um erro. |

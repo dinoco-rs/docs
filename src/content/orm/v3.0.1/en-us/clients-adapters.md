@@ -141,7 +141,7 @@ Every adapter is behind a Cargo feature of `dinoco`, and all of them are enabled
 
 ```toml
 [dependencies]
-dinoco = { version = "3.0.0", default-features = false, features = ["postgres"] }
+dinoco = { version = "3.0.1", default-features = false, features = ["postgres"] }
 ```
 
 | Feature | Enables |

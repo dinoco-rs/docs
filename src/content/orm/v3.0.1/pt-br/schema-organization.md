@@ -109,7 +109,7 @@ workspace {
 
 Com um banco, os enums e a lista de models vão para `dinoco/models/mod.rs`, e cada model ganha o seu arquivo em `dinoco/models/`. Com vários, os models de cada banco vão para `dinoco/models/<banco>/` e os compartilhados para `dinoco/models/shared/`, todos reexportados de `dinoco::models`, então o código importa do mesmo jeito.
 
-O `dinoco/mod.rs` declara os models, as funções `connect()` e um enum `Database` com os bancos do workspace. Ele também declara o arquivo de transform de cada banco e o `dinoco/seed.rs`, para que editores e o `cargo check` os analisem. Os arquivos gerados são substituídos a cada geração, então nunca os edite à mão.
+O `dinoco/mod.rs` declara os models, as funções `connect()`, um enum `Database` com os bancos do workspace e o `Table`, com uma entrada por model para o [`hooks()`](/pt-br/docs/orm/orm/hooks#hooks-em-varios-models). Ele também declara o arquivo de transform de cada banco e o `dinoco/seed.rs`, para que editores e o `cargo check` os analisem. Os arquivos gerados são substituídos a cada geração, então nunca os edite à mão.
 
 Para adicionar derives, atributos, imports ou métodos ao código gerado, use o [code transform](/pt-br/docs/orm/guide/transforms) do banco: `transform = { file_name = "transform.rs" }` no bloco `database` dele.
 
