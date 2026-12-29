@@ -16,7 +16,7 @@ const messages = {
 			support: 'Support',
 		},
 		announcement: {
-			text: 'Rekka v0.0.6 is out: workflows that chain handlers step by step, and JobHandler is now an extractor.',
+			text: 'Rekka v0.0.7 is out: start a workflow at any step, and use async handlers and extractors in on_event.',
 			cta: 'Read the docs',
 		},
 		hero: {
@@ -164,7 +164,7 @@ const messages = {
 			support: 'Apoiar',
 		},
 		announcement: {
-			text: 'O Rekka v0.0.6 chegou: workflows que encadeiam handlers passo a passo, e o JobHandler agora é um extractor.',
+			text: 'O Rekka v0.0.7 chegou: comece um workflow em qualquer passo e use handlers async e extractors no on_event.',
 			cta: 'Ler a documentação',
 		},
 		hero: {
